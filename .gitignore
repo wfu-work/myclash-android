@@ -1,11 +1,51 @@
+# Gradle / Kotlin / Android build & native caches
 build/
+*/build/
 .gradle/
-.idea/
-local.properties
-*.iml
-*.apk
-*.aab
-*.keystore
+.kotlin/
+*/.kotlin/
+.cxx/
+*/.cxx/
 core/build-go/
 core/src/main/jniLibs/
+
+# IDE & OS metadata
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
 .DS_Store
+Thumbs.db
+
+# Local environment, signing secrets & certificates
+local.properties
+signing.properties
+keystore.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.idsig
+.env
+.env.*
+
+# Packages, local test configs & profiling logs
+*.apk
+*.aab
+*.ap_
+*.dex
+*.hprof
+*.trace
+*.log
+*.local.yaml
+*.local.yml
+comparison.csv
+
+# Python & agent scratch
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.superpowers/
