@@ -1,0 +1,11 @@
+build/
+.gradle/
+.idea/
+local.properties
+*.iml
+*.apk
+*.aab
+*.keystore
+core/build-go/
+core/src/main/jniLibs/
+.DS_Store
