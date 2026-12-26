@@ -351,7 +351,7 @@ private fun ConnectedReadyDashboard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CountryFlagBadge(regionCode = node?.regionCode ?: "UN")
+                    CountryFlagBadge(node)
                     Text(
                         text = node?.name ?: "选择出口节点",
                         color = colors.ink,
@@ -634,7 +634,7 @@ private fun ConnectedReadyDashboard(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    CountryFlagBadge(regionCode = fav.regionCode)
+                                    CountryFlagBadge(fav)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = fav.name,

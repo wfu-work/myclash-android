@@ -13,6 +13,7 @@ import android.os.Process
 import androidx.test.platform.app.InstrumentationRegistry
 import com.xiaoxi.myclash.common.model.AccessControlMode
 import com.xiaoxi.myclash.common.model.ConnectionState
+import com.xiaoxi.myclash.common.model.ProxyNodeModel
 import com.xiaoxi.myclash.common.model.ProxyScope
 import com.xiaoxi.myclash.common.model.SettingsModel
 import com.xiaoxi.myclash.common.model.UiSnapshot
@@ -47,6 +48,56 @@ class RuntimeLifecycleTest {
     private val snapshot: UiSnapshot get() = client.snapshot.value
     private val importedIds = mutableListOf<String>()
     private val loopback = InetAddress.getByName("127.0.0.1")
+
+    @Test
+    fun disconnectedGroupProbeUsesNodeWithoutStartingEitherService() = withEmptyWorkspace {
+        val settings = SettingsModel(proxyScope = ProxyScope.VPN, mixedPort = freePort())
+        send(UserAction.UpdateSettings(settings))
+        ServerSocket(0, 1, loopback).use { node ->
+            node.soTimeout = 5_000
+            val yaml = """
+                proxies:
+                  - {name: Local, type: http, server: 127.0.0.1, port: ${node.localPort}}
+                proxy-groups:
+                  - {name: Probe, type: select, proxies: [Local]}
+            """.trimIndent()
+            send(UserAction.ImportLocalProfile("Probe", yaml))
+            await("probe subscription") { snapshot.activeProfile?.name == "Probe" }
+            importedIds.add(snapshot.activeProfileId)
+            assertEquals(ProxyNodeModel.DELAY_UNMEASURED, snapshot.currentNode?.delayMs)
+            send(UserAction.TestGroupDelay("Probe"))
+            node.accept().use { request ->
+                request.soTimeout = 5_000
+                val reader = request.getInputStream().bufferedReader()
+                assertEquals("CONNECT www.gstatic.com:443 HTTP/1.1", reader.readLine())
+                await("progress while disconnected") {
+                    snapshot.proxyGroups.single().isTesting && snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_PENDING
+                }
+                assertStopped(settings)
+                // Refuse the tunnel locally. No traffic reaches the external test endpoint.
+                request.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
+            }
+            await("failed probe without a user action") {
+                !snapshot.proxyGroups.single().isTesting && snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_FAILED
+            }
+            send(UserAction.TestGroupDelay("Probe"))
+            node.accept().use {
+                await("retest hides stale values") { snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_PENDING }
+                send(UserAction.CancelDelayTest)
+                await("cancel restores previous result") {
+                    !snapshot.proxyGroups.single().isTesting && snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_FAILED
+                }
+            }
+            send(UserAction.TestGroupDelay("Probe"))
+            node.accept().use {
+                // Hold the proxy handshake open until the five-second deadline.
+                await("probe timeout") {
+                    !snapshot.proxyGroups.single().isTesting && snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_TIMED_OUT
+                }
+            }
+            assertStopped(settings)
+        }
+    }
 
     @Test
     fun importSwitchDeleteAndReleaseLocalPort() = withEmptyWorkspace {

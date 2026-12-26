@@ -64,12 +64,7 @@ func TestSnapshotListsAlwaysSerializeAsArrays(t *testing.T) {
 
 func startLocal(t *testing.T, m *engine.Manager) string {
 	t.Helper()
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().(*net.TCPAddr)
-	ln.Close()
+	addr := engine.FreeMixedAddr(t)
 	if err := m.Start(engine.StartOptions{MixedPort: addr.Port, Mode: "rule"}); err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +186,9 @@ func TestLockedVaultSnapshotRetainsDiagnostic(t *testing.T) {
 
 func TestUnmeasuredNodesAndStoppingPendingProbes(t *testing.T) {
 	m, _ := testManager(t)
-	addFixture(t, m, "First")
+	if err := m.ImportLocalProfile("First", []byte("proxies: [{name: Loopback, type: http, server: 127.0.0.1, port: 19888}]")); err != nil {
+		t.Fatal(err)
+	}
 	addr := startLocal(t, m)
 	group := readSnapshot(t, m).ProxyGroups[0]
 	for _, n := range group.Nodes {
@@ -199,9 +196,9 @@ func TestUnmeasuredNodesAndStoppingPendingProbes(t *testing.T) {
 			t.Fatalf("unmeasured delay for %s = %d", n.Name, n.DelayMs)
 		}
 	}
-	// A nonexistent group exercises cancellation and cleanup without network access.
+	// Supersede real probes, without sending any external traffic.
 	for range 40 {
-		if err := m.TestGroupDelayAsync("missing"); err != nil {
+		if err := m.TestGroupDelayAsync(group.Name); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -209,7 +206,7 @@ func TestUnmeasuredNodesAndStoppingPendingProbes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if m.TestGroupDelayAsync("missing") == nil {
-		t.Fatal("stopped core accepted new probes")
+		t.Fatal("accepted a nonexistent group")
 	}
 	assertReleased(t, addr)
 }

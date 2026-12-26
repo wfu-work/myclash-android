@@ -236,7 +236,7 @@ class ClashRuntimeController(
                 snapshots.fields = requested
                 snapshots.releaseDetails()
                 if (requested != 0 && !snapshots.value.diagnostics.vaultLocked) {
-                    if (session.connected) scheduler.sample()
+                    if (session.connected || scheduler.testing) scheduler.sample()
                     else snapshots.readPulse()?.let { snapshots.updateSample(it) }
                 }
             }

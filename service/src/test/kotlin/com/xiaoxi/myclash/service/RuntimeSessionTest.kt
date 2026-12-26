@@ -28,6 +28,52 @@ class RuntimeSessionTest {
     private val core = FakeCoreGateway()
 
     @Test
+    fun disconnectedProbesRefreshOnlyDuringVisibleTestsAndNeverStartServices() = runTest {
+        val controller = testController(core, host, backgroundScope, ProxyScope.VPN, ticker = true)
+        controller.onUiObserverCountChanged(1)
+        runCurrent()
+        controller.dispatchSuspend(UserAction.TestGroupDelay("节点选择")).getOrThrow()
+        assertTrue(controller.snapshotFlow.value.proxyGroups.single().isTesting)
+        core.delayMs = 39
+        advanceTimeBy(1_001)
+        assertEquals(39, controller.snapshotFlow.value.currentNode?.delayMs)
+        core.delayMs = 51
+        core.testing = false
+        advanceTimeBy(1_001)
+        val result = controller.snapshotFlow.value
+        assertEquals(51, result.currentNode?.delayMs)
+        assertFalse(result.proxyGroups.single().isTesting)
+        assertEquals(ConnectionState.DISCONNECTED, result.connectionState)
+        val reads = core.detailedReads
+        advanceTimeBy(5_000)
+        assertEquals(reads, core.detailedReads)
+        assertEquals(0, core.statsReads)
+        assertTrue(host.requests.isEmpty())
+        assertEquals(0, host.notificationUpdates)
+        assertFalse(core.started)
+    }
+
+    @Test
+    fun disconnectedProbeFinishingWhileHiddenReconcilesOnReturn() = runTest {
+        val controller = testController(core, host, backgroundScope, ProxyScope.LOCAL_PORT, ticker = true)
+        controller.onUiObserverCountChanged(1)
+        runCurrent()
+        controller.dispatchSuspend(UserAction.TestGroupDelay("节点选择")).getOrThrow()
+        controller.onUiObserverCountChanged(0)
+        runCurrent()
+        val reads = core.detailedReads
+        core.testing = false
+        core.delayMs = 18
+        advanceTimeBy(5_000)
+        assertEquals(reads, core.detailedReads)
+        controller.onUiObserverCountChanged(1)
+        runCurrent()
+        assertFalse(controller.snapshotFlow.value.proxyGroups.single().isTesting)
+        assertEquals(18, controller.snapshotFlow.value.currentNode?.delayMs)
+        assertFalse(host.localRunning)
+    }
+
+    @Test
     fun missingForegroundTimesOutAndLateCallbacksCannotConnect() = runTest {
         val controller = testController(core, host, backgroundScope, ProxyScope.VPN)
         repeat(2) { controller.dispatchSuspend(UserAction.Connect).getOrThrow() }

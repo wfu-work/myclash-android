@@ -22,10 +22,10 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
-	"github.com/metacubex/mihomo/common/utils"
 	"github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
+	P "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/listener"
 	LC "github.com/metacubex/mihomo/listener/config"
@@ -39,12 +39,7 @@ import (
 	"myclashcore/vault"
 )
 
-const (
-	delayTestURL     = "https://www.gstatic.com/generate_204"
-	delayConcurrency = 6
-	delayTimeout     = 5 * time.Second
-	maxCoreLogs      = 100
-)
+const maxCoreLogs = 100
 
 type StartOptions struct {
 	HostManaged bool   `json:"hostManaged"`
@@ -154,6 +149,8 @@ type activeCore struct {
 }
 
 type Manager struct {
+	// Serialize adapter ownership changes. Never wait for probes while holding mu.
+	lifecycle       sync.Mutex
 	mu              sync.RWMutex
 	workDir         string
 	vault           *vault.Vault
@@ -164,6 +161,7 @@ type Manager struct {
 	lastOpts        StartOptions
 	applied         *activeCore
 	delays          map[string]int
+	pendingDelays   map[string]bool
 	testingGroup    string
 	delayCancel     context.CancelFunc
 	delayJobs       sync.WaitGroup
@@ -255,6 +253,8 @@ func (m *Manager) subscribeCoreLogs() {
 }
 
 func (m *Manager) Start(opts StartOptions) error {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
 	tunFdTransferred := false
 	defer func() {
 		if !tunFdTransferred && opts.TunEnabled && opts.TunFd > 0 {
@@ -277,7 +277,9 @@ func (m *Manager) Start(opts StartOptions) error {
 	}
 	rawYAML := append([]byte(nil), active.RawYAML...)
 	choices := copyStringMap(active.Choices)
+	m.cancelDelayLocked()
 	m.mu.Unlock()
+	m.delayJobs.Wait()
 
 	sanitized, err := profile.SanitizeYAML(rawYAML, profile.SanitizeOptions{
 		Mode:         opts.Mode,
@@ -346,7 +348,7 @@ func (m *Manager) Start(opts StartOptions) error {
 		return fmt.Errorf("本地混合端口 %s 启动失败，请更换端口后重试: %w", addr, err)
 	}
 
-	applySavedSelections(choices)
+	applySavedSelections(cfg.Proxies, choices)
 
 	m.mu.Lock()
 	m.applied = core
@@ -369,6 +371,13 @@ func closeConfig(cfg *config.Config) {
 	for _, provider := range cfg.Providers {
 		if closer, ok := provider.(interface{ Close() error }); ok {
 			_ = closer.Close()
+		}
+		// InlineProvider.Close stops health checks. Its outbounds are not
+		// included in cfg.Proxies and may own reusable transport sessions.
+		if provider.VehicleType() == P.Inline {
+			for _, node := range provider.Proxies() {
+				_ = node.Close()
+			}
 		}
 	}
 	for _, provider := range cfg.RuleProviders {
@@ -397,21 +406,21 @@ func (core *activeCore) shutdown() {
 }
 
 func (m *Manager) Stop() error {
+	m.lifecycle.Lock()
+	defer m.lifecycle.Unlock()
 	m.mu.Lock()
 	m.cancelDelayLocked()
 	core := m.applied
-	if core == nil {
-		m.mu.Unlock()
-		return nil
-	}
 	m.applied = nil
 	m.running = false
 	m.tunActive = false
 	m.mu.Unlock()
 
-	// No new tests can start once running is false. Drain old probes before
-	// their adapters are closed or a new configuration takes their place.
+	// Disconnected tests own temporary adapters and must drain on stop too.
 	m.delayJobs.Wait()
+	if core == nil {
+		return nil
+	}
 	core.shutdown()
 	m.mu.Lock()
 	m.appendLogLocked("INFO", "core", "代理引擎已停止并释放监听资源")
@@ -679,103 +688,6 @@ func (m *Manager) updateProfile(id string, ignoreMissing bool, edit func(*vault.
 	return nil
 }
 
-func (m *Manager) TestGroupDelayAsync(groupName string) error {
-	m.mu.Lock()
-	m.cancelDelayLocked()
-	if !m.running {
-		m.mu.Unlock()
-		return errors.New("请先开启连接后再执行节点并发测速")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	m.testingGroup = groupName
-	m.delayCancel = cancel
-	m.delayJobs.Add(1)
-	m.appendLogLocked("INFO", "proxy", fmt.Sprintf("开始测速策略组 [%s] (最多 %d 路并发)", groupName, delayConcurrency))
-	m.mu.Unlock()
-
-	go m.runGroupDelayTest(ctx, groupName)
-	return nil
-}
-
-func (m *Manager) runGroupDelayTest(ctx context.Context, groupName string) {
-	defer m.delayJobs.Done()
-	defer func() {
-		m.mu.Lock()
-		if ctx.Err() == nil {
-			m.cancelDelayLocked()
-		}
-		m.mu.Unlock()
-	}()
-
-	proxies := tunnel.Tunnel.Proxies()
-	grp, ok := proxies[groupName]
-	if !ok {
-		return
-	}
-	var targets []C.Proxy
-	if sel, ok := grp.Adapter().(*outboundgroup.Selector); ok {
-		targets = sel.GetProxies(false)
-	} else if gb, ok := grp.Adapter().(interface{ GetProxies(bool) []C.Proxy }); ok {
-		targets = gb.GetProxies(false)
-	}
-	if len(targets) == 0 {
-		return
-	}
-
-	expected, _ := utils.NewUnsignedRanges[uint16]("200-204")
-	sem := make(chan struct{}, delayConcurrency)
-	var wg sync.WaitGroup
-
-	for _, node := range targets {
-		if ctx.Err() != nil {
-			break
-		}
-		node := node
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-			case <-ctx.Done():
-				return
-			}
-			defer func() { <-sem }()
-
-			tCtx, cancel := context.WithTimeout(ctx, delayTimeout)
-			defer cancel()
-
-			d, err := node.URLTest(tCtx, delayTestURL, expected)
-			if ctx.Err() != nil {
-				return
-			}
-			ms := 0
-			if err == nil && d > 0 {
-				ms = int(d)
-			}
-			m.mu.Lock()
-			if ctx.Err() == nil {
-				m.delays[node.Name()] = ms
-			}
-			m.mu.Unlock()
-		}()
-	}
-	wg.Wait()
-}
-
-func (m *Manager) CancelDelayTest() {
-	m.mu.Lock()
-	m.cancelDelayLocked()
-	m.mu.Unlock()
-}
-
-func (m *Manager) cancelDelayLocked() {
-	if m.delayCancel != nil {
-		m.delayCancel()
-		m.delayCancel = nil
-	}
-	m.testingGroup = ""
-}
-
 func (m *Manager) CloseConnection(connID string) {
 	if c := statistic.DefaultManager.Get(connID); c != nil {
 		_ = c.Close()
@@ -873,6 +785,10 @@ func (m *Manager) SnapshotJSON() ([]byte, error) {
 	for k, v := range m.delays {
 		delaysCopy[k] = v
 	}
+	// Overlay progress without erasing previous results on cancellation.
+	for name := range m.pendingDelays {
+		delaysCopy[name] = delayPending
+	}
 	testingGroup := m.testingGroup
 	profilesWire := make([]ProfileWire, 0, len(m.state.Profiles))
 	var activeStored *vault.StoredProfile
@@ -910,7 +826,7 @@ func (m *Manager) SnapshotJSON() ([]byte, error) {
 		if running {
 			groups = buildLiveGroups(meta.groupNames, favSet, delaysCopy, testingGroup)
 		} else {
-			groups = buildStaticGroups(meta.index, activeStored.Choices, favSet, delaysCopy)
+			groups = buildStaticGroups(meta.index, activeStored.Choices, favSet, delaysCopy, testingGroup)
 		}
 	}
 
@@ -1039,11 +955,7 @@ func (m *Manager) appendLogLocked(level, category, message string) {
 	m.logs.push(entry)
 }
 
-func applySavedSelections(choices map[string]string) {
-	if len(choices) == 0 {
-		return
-	}
-	proxies := tunnel.Tunnel.Proxies()
+func applySavedSelections(proxies map[string]C.Proxy, choices map[string]string) {
 	for grp, node := range choices {
 		if p, ok := proxies[grp]; ok {
 			if sel, ok := p.Adapter().(*outboundgroup.Selector); ok {
@@ -1091,7 +1003,7 @@ func buildLiveGroups(orderedNames []string, favs map[string]bool, delays map[str
 				if last := n.LastDelayForTestUrl(delayTestURL); last > 0 && last != 65535 {
 					d = int(last)
 				} else {
-					d = -1
+					d = delayUnmeasured
 				}
 			}
 			nodes = append(nodes, NodeWire{
@@ -1130,7 +1042,7 @@ func buildLiveGroups(orderedNames []string, favs map[string]bool, delays map[str
 	return out
 }
 
-func buildStaticGroups(idx *profile.GroupIndex, choices map[string]string, favs map[string]bool, delays map[string]int) []GroupWire {
+func buildStaticGroups(idx *profile.GroupIndex, choices map[string]string, favs map[string]bool, delays map[string]int, testingGroup string) []GroupWire {
 	if idx == nil {
 		return []GroupWire{}
 	}
@@ -1144,13 +1056,15 @@ func buildStaticGroups(idx *profile.GroupIndex, choices map[string]string, favs 
 		nodes := make([]NodeWire, 0, len(memberNames))
 		for _, mn := range memberNames {
 			proto := idx.Protocols[mn]
-			if proto == "" {
+			if proto == "" && (mn == "DIRECT" || mn == "REJECT" || mn == "REJECT-DROP") {
+				proto = mn
+			} else if proto == "" {
 				proto = "GROUP"
 			}
 			geo := profile.InferRegionGeo(mn)
 			d, ok := delays[mn]
 			if !ok {
-				d = -1
+				d = delayUnmeasured
 			}
 			nodes = append(nodes, NodeWire{
 				Name:       mn,
@@ -1176,7 +1090,7 @@ func buildStaticGroups(idx *profile.GroupIndex, choices map[string]string, favs 
 			Type:         displayType,
 			SelectedNode: selected,
 			Nodes:        nodes,
-			IsTesting:    false,
+			IsTesting:    testingGroup == gName,
 		})
 	}
 	return out

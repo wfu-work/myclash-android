@@ -109,6 +109,17 @@ rules:
 	if strings.Contains(rewrittenPath, "..") || !strings.HasPrefix(rewrittenPath, "./cache/") {
 		t.Fatalf("provider path traversal not neutralized: %q", rewrittenPath)
 	}
+	probe, err := profile.SanitizeYAML([]byte(maliciousYAML), profile.SanitizeOptions{ProxiesOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var probeFields map[string]any
+	if err := yaml.Unmarshal(probe.YAML, &probeFields); err != nil {
+		t.Fatal(err)
+	}
+	if len(probeFields) != 3 || probeFields["proxies"] == nil || probeFields["proxy-groups"] == nil || probeFields["proxy-providers"] == nil {
+		t.Fatal("standalone probe configuration should contain only outbound fields")
+	}
 }
 
 func TestSanitizeYAMLRejectsCleartextHTTPProviderAndEmptyProxies(t *testing.T) {

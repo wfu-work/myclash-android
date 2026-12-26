@@ -89,6 +89,8 @@ internal class FakeCoreGateway : CoreGateway {
     var uploaded = 0L
     var downloaded = 0L
     var detailedReads = 0
+    var testing = false
+    var delayMs = 24
     var profileUrl = ""
     val downloads = mutableListOf<Pair<DownloadStep, Long>>()
     var suspendedFlag = false
@@ -113,6 +115,8 @@ internal class FakeCoreGateway : CoreGateway {
         return Result.success(Unit)
     }
     override suspend fun dispatch(action: UserAction): Result<Unit> = runCatching {
+        if (action is UserAction.TestGroupDelay) testing = true
+        if (action == UserAction.CancelDelayTest) testing = false
         if (action is UserAction.DeleteProfile) {
             started = false
             if (failReload) error("重载失败")
@@ -131,7 +135,8 @@ internal class FakeCoreGateway : CoreGateway {
                 name = "节点选择",
                 type = "Selector",
                 selectedNode = "香港 01",
-                nodes = listOf(ProxyNodeModel(name = "香港 01", protocol = "VLESS", regionCode = "HK", delayMs = 24)),
+                isTesting = testing,
+                nodes = listOf(ProxyNodeModel(name = "香港 01", protocol = "VLESS", regionCode = "HK", delayMs = delayMs)),
             )
         ),
     ).also { detailedReads++ }

@@ -25,6 +25,7 @@ internal class RuntimeScheduler(
     private val dispatch: (UserAction) -> Unit,
 ) {
     private val observed get() = snapshots.fields != 0
+    val testing get() = snapshots.value.proxyGroups.any { it.isTesting }
     private var visibleTicks = 0
     private var movingTraffic = false
     private var idleSamples = 0
@@ -47,6 +48,7 @@ internal class RuntimeScheduler(
         }
         val next = when {
             !enabled || !interactive -> 0L
+            observed && testing -> 1_000L
             session.connected && (observed || movingTraffic) -> 1_000L
             session.connected -> 5_000L
             auto -> 60_000L
@@ -69,7 +71,7 @@ internal class RuntimeScheduler(
                 serialized {
                     // A tick may have been queued just before screen-off or a cadence change.
                     if (interval != next || !interactive) return@serialized
-                    if (session.connected) sample()
+                    sample()
                     checkAutoUpdate()
                     wait = if (next == 5_000L && idleSamples >= 3) 15_000L else next
                 }
@@ -78,7 +80,11 @@ internal class RuntimeScheduler(
     }
 
     suspend fun sample() {
-        if (!session.connected) return
+        if (!session.connected) {
+            // A standalone probe only needs the catalog, never traffic or service updates.
+            if (interactive && observed && testing) snapshots.read()?.let(snapshots::publish)
+            return
+        }
         val stats = gateway.runtimeStats()
         if (!stats.running || stats.tunActive != (snapshots.value.settings.proxyScope == ProxyScope.VPN)) {
             session.stop("代理内核已停止或网卡状态异常")
@@ -89,7 +95,7 @@ internal class RuntimeScheduler(
         val visible = interactive && observed
         // User actions publish immediately. Reconcile provider changes periodically and
         // keep asynchronous latency tests live, without rebuilding the catalog every tick.
-        val reconcile = visible && (++visibleTicks >= 30 || snapshots.value.proxyGroups.any { it.isTesting })
+        val reconcile = visible && (++visibleTicks >= 30 || testing)
         if (reconcile) visibleTicks = 0
         val core = if (reconcile) snapshots.read() else null
         val pulse = if (visible && !reconcile) snapshots.readPulse() else null

@@ -133,7 +133,7 @@ def execute(args):
                     port, probes = radios.enter_context(origin())
                     extras["originPort"] = port
                 if args.lifecycle:
-                    log = test("lifecycle", LIFECYCLE, 10, testScreenOff="true", testVpnRevocation="true", **extras)
+                    log = test("lifecycle", LIFECYCLE, 11, testScreenOff="true", testVpnRevocation="true", **extras)
                 else:
                     log = test("network", HANDOFF, **extras)
                 require(re.findall(r"metric=network phase=(\w+)", log) ==

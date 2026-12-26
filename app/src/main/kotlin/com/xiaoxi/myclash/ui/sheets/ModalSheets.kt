@@ -111,7 +111,7 @@ fun QuickNodePickerSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                CountryFlagBadge(regionCode = node.regionCode)
+                                CountryFlagBadge(node)
                                 Text(
                                     text = node.name,
                                     color = colors.ink,
@@ -400,7 +400,7 @@ fun QuickFindCommandSheet(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                CountryFlagBadge(regionCode = node.regionCode)
+                                CountryFlagBadge(node)
                                 Text(text = node.name, color = colors.ink, fontSize = fonts.control, modifier = Modifier.weight(1f))
                                 MesoTagChip(text = node.protocol)
                                 SignalLatencyBadge(delayMs = node.delayMs)

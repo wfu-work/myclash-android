@@ -125,9 +125,17 @@ data class ProxyNodeModel(
     val cityLabel: String = "",
     val latitude: Float = 0f,
     val longitude: Float = 0f,
-    val delayMs: Int = -1,
+    val delayMs: Int = DELAY_UNMEASURED,
     val isFavorite: Boolean = false,
-)
+) {
+    // Shared with engine/delay.go. Positive values are milliseconds.
+    companion object {
+        const val DELAY_PENDING = -3
+        const val DELAY_TIMED_OUT = -2
+        const val DELAY_UNMEASURED = -1
+        const val DELAY_FAILED = 0
+    }
+}
 
 @Serializable
 data class ProxyGroupModel(

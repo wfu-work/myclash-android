@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xiaoxi.myclash.common.model.ConnectionState
 import com.xiaoxi.myclash.common.model.ProxyNodeModel
 import com.xiaoxi.myclash.common.model.UiDensity
 import com.xiaoxi.myclash.common.model.UiSnapshot
@@ -173,10 +174,11 @@ fun ProxiesScreen(
             )
         }
 
-        val groupHint = if (selectedGroup.isManualSelector) {
-            "手动选择出口 · 测速最多 6 路并发访问 generate_204 (超时 5s)"
-        } else {
-            "自动选路组 (${selectedGroup.type}) · 当前命中：${selectedGroup.selectedNode}"
+        val groupHint = when {
+            snapshot.connectionState == ConnectionState.DISCONNECTED ->
+                "无需连接即可测速 · 最多 6 路并发，5 秒超时"
+            selectedGroup.isManualSelector -> "手动选择出口 · 测速最多 6 路并发访问 generate_204 (超时 5s)"
+            else -> "自动选路组 (${selectedGroup.type}) · 当前命中：${selectedGroup.selectedNode}"
         }
         Text(text = groupHint, color = colors.muted, fontSize = fonts.small)
 
@@ -268,7 +270,7 @@ private fun ComfortableNodeGridCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            CountryFlagBadge(regionCode = node.regionCode)
+            CountryFlagBadge(node)
             Text(
                 text = node.name,
                 color = colors.ink,
@@ -318,7 +320,7 @@ private fun CompactNodeRowCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CountryFlagBadge(regionCode = node.regionCode)
+            CountryFlagBadge(node)
             Text(
                 text = node.name,
                 color = colors.ink,

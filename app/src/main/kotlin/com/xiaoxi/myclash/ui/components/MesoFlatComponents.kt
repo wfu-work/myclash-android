@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -45,12 +47,15 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
+import com.xiaoxi.myclash.common.model.ProxyNodeModel
 import com.xiaoxi.myclash.ui.theme.MesoTheme
 
 enum class FlatButtonVariant {
@@ -183,6 +188,13 @@ fun MesoPowerButton(
                 .size(size)
                 .clip(CircleShape)
                 .background(fill, CircleShape)
+                .semantics {
+                    contentDescription = when {
+                        connecting -> "取消连接"
+                        connected -> "断开连接"
+                        else -> "开启连接"
+                    }
+                }
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -228,6 +240,7 @@ fun <T> MesoSegmentedControl(
         modifier = modifier
             .fillMaxWidth()
             .height(31.dp)
+            .selectableGroup()
             .background(colors.field, outerShape)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -240,7 +253,7 @@ fun <T> MesoSegmentedControl(
                     .fillMaxHeight()
                     .clip(innerShape)
                     .background(if (active) colors.raised else Color.Transparent, innerShape)
-                    .clickable(role = Role.Tab) { onSelect(option) },
+                    .selectable(selected = active, role = Role.Tab) { onSelect(option) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -370,7 +383,7 @@ fun MesoPillTab(
             .height(29.dp)
             .clip(shape)
             .background(bg, shape)
-            .clickable(role = Role.Tab, onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -436,9 +449,14 @@ fun MesoBrandLogo(modifier: Modifier = Modifier, size: Dp = 26.dp) {
     }
 }
 
+private val flagPrefix = Regex("""^\s*[\x{1F1E6}-\x{1F1FF}]{2}""")
+
 @Composable
-fun CountryFlagBadge(regionCode: String, modifier: Modifier = Modifier) {
-    val code = regionCode.uppercase()
+fun CountryFlagBadge(node: ProxyNodeModel?, modifier: Modifier = Modifier) {
+    // Subscription names often already include a flag. Preserve the original
+    // name and its emoji instead of drawing a second flag beside it.
+    if (node != null && flagPrefix.containsMatchIn(node.name)) return
+    val code = node?.regionCode?.uppercase()
     val shape = RoundedCornerShape(3.dp)
     Canvas(
         modifier = modifier
@@ -516,8 +534,10 @@ fun SignalLatencyBadge(delayMs: Int, modifier: Modifier = Modifier) {
     val colors = MesoTheme.colors
     val fonts = MesoTheme.fonts
     val (tint, label, activeBars) = when {
+        delayMs == ProxyNodeModel.DELAY_PENDING -> Triple(colors.blueInk, "测速中", 0)
+        delayMs == ProxyNodeModel.DELAY_TIMED_OUT -> Triple(colors.red, "超时", 0)
+        delayMs == ProxyNodeModel.DELAY_FAILED -> Triple(colors.red, "失败", 0)
         delayMs < 0 -> Triple(colors.muted, "未测", 0)
-        delayMs == 0 -> Triple(colors.red, "超时", 0)
         delayMs <= 120 -> Triple(colors.greenInk, "$delayMs ms", 3)
         delayMs <= 260 -> Triple(colors.amber, "$delayMs ms", 2)
         else -> Triple(colors.amber, "$delayMs ms", 1)

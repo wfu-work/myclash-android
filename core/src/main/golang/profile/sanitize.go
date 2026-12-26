@@ -29,6 +29,7 @@ type SanitizeOptions struct {
 	MixedPort    int
 	EnableTunDNS bool
 	AllowIPv6    bool
+	ProxiesOnly  bool
 }
 
 type SanitizedResult struct {
@@ -327,6 +328,13 @@ func SanitizeYAML(rawYAML []byte, opts SanitizeOptions) (SanitizedResult, error)
 		ruleCount = 1
 	}
 
+	if opts.ProxiesOnly {
+		// A disconnected test needs outbound adapters only. In particular, do
+		// not load routing databases, DNS rules, listeners or rule providers.
+		out = map[string]any{
+			"proxies": proxies, "proxy-groups": groups, "proxy-providers": proxyProviders,
+		}
+	}
 	encoded, err := yaml.Marshal(out)
 	if err != nil {
 		return SanitizedResult{}, errors.New("配置序列化失败")

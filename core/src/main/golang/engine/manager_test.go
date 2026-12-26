@@ -153,12 +153,7 @@ rules:
 	occupied.Close()
 
 	// Start on free port and verify SetSuspended(true) does NOT set tunnel.Status() to tunnel.Suspend
-	freeLn, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	freePort := freeLn.Addr().(*net.TCPAddr).Port
-	freeLn.Close()
+	freePort := engine.FreeMixedAddr(t).Port
 
 	if err := mgr.Start(engine.StartOptions{TunEnabled: false, MixedPort: freePort, Mode: "rule"}); err != nil {
 		t.Fatalf("expected Start on free port %d to succeed, got: %v", freePort, err)
