@@ -31,23 +31,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.xiaoxi.myclash.common.model.ConnectionState
-import com.xiaoxi.myclash.common.model.ThemeMode
-import com.xiaoxi.myclash.common.model.UiDensity
 import com.xiaoxi.myclash.common.model.UiSnapshot
-import com.xiaoxi.myclash.common.model.UserAction
 import com.xiaoxi.myclash.ui.components.CountryFlagBadge
 import com.xiaoxi.myclash.ui.components.FlatButtonVariant
 import com.xiaoxi.myclash.ui.components.MesoCard
 import com.xiaoxi.myclash.ui.components.MesoFlatButton
-import com.xiaoxi.myclash.ui.components.MesoSearchBox
 import com.xiaoxi.myclash.ui.components.MesoSegmentedControl
 import com.xiaoxi.myclash.ui.components.MesoTagChip
 import com.xiaoxi.myclash.ui.components.SignalLatencyBadge
 import com.xiaoxi.myclash.ui.navigation.DeepLinkGuard
-import com.xiaoxi.myclash.ui.navigation.MainTab
 import com.xiaoxi.myclash.ui.navigation.PendingDeepLinkImport
-import com.xiaoxi.myclash.ui.navigation.SettingsSubPage
 import com.xiaoxi.myclash.ui.theme.MesoTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -305,113 +298,6 @@ fun DeepLinkConfirmDialog(
             )
         },
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun QuickFindCommandSheet(
-    snapshot: UiSnapshot,
-    onAction: (UserAction) -> Unit,
-    onRequestConnectToggle: () -> Unit,
-    onOpenSubPage: (SettingsSubPage) -> Unit,
-    onSelectTab: (MainTab) -> Unit,
-    onOpenImport: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = MesoTheme.colors
-    val fonts = MesoTheme.fonts
-    var query by remember { mutableStateOf("") }
-
-    val isConnected = snapshot.connectionState == ConnectionState.CONNECTED
-    val commands = remember(snapshot, isConnected) {
-        listOf(
-            (if (isConnected) "断开当前代理连接" else "立即开启代理连接") to { onRequestConnectToggle() },
-            "查看流量统计详情 (折线图 / 柱状图)" to { onOpenSubPage(SettingsSubPage.TRAFFIC_ANALYTICS) },
-            "查看活动连接 (${snapshot.activeConnectionCount})" to { onOpenSubPage(SettingsSubPage.ACTIVE_CONNECTIONS) },
-            "查看运行日志 (${snapshot.logCount})" to { onOpenSubPage(SettingsSubPage.RUNTIME_LOGS) },
-            "分应用代理设置" to { onOpenSubPage(SettingsSubPage.PER_APP_PROXY) },
-            "导入新订阅配置 (HTTPS / 本地 YAML)" to { onOpenImport() },
-            "切换浅色 / 深色外观" to {
-                val next = if (colors.isDark) ThemeMode.LIGHT else ThemeMode.DARK
-                onAction(UserAction.UpdateSettings(snapshot.settings.copy(themeMode = next)))
-            },
-            "切换舒适 / 紧凑界面密度" to {
-                val next = if (snapshot.settings.density == UiDensity.COMPACT) UiDensity.COMFORTABLE else UiDensity.COMPACT
-                onAction(UserAction.UpdateSettings(snapshot.settings.copy(density = next)))
-            },
-            "打开设置分组菜单" to { onSelectTab(MainTab.SETTINGS) },
-        )
-    }
-
-    val activeGroup = snapshot.proxyGroups.firstOrNull { it.isManualSelector } ?: snapshot.proxyGroups.firstOrNull()
-    val q = query.trim().lowercase()
-    val matchedCmds = commands.filter { q.isEmpty() || it.first.lowercase().contains(q) }
-    val matchedNodes = remember(q, activeGroup) {
-        if (q.isEmpty()) emptyList() else activeGroup?.nodes?.filter {
-            "${it.name} ${it.protocol} ${it.cityLabel}".lowercase().contains(q)
-        }.orEmpty()
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            MesoSearchBox(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = "快速查找节点、功能页面或切换指令",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(matchedCmds) { (title, action) ->
-                    MesoCard(
-                        onClick = {
-                            onDismiss()
-                            action()
-                        }
-                    ) {
-                        Text(text = title, color = colors.ink, fontSize = fonts.control, fontWeight = FontWeight.Medium)
-                    }
-                }
-                if (activeGroup != null) {
-                    items(matchedNodes, key = { it.name }) { node ->
-                        MesoCard(
-                            onClick = {
-                                if (activeGroup.isManualSelector) {
-                                    onAction(UserAction.SelectProxy(activeGroup.name, node.name))
-                                }
-                                onDismiss()
-                            }
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                CountryFlagBadge(node)
-                                Text(text = node.name, color = colors.ink, fontSize = fonts.control, modifier = Modifier.weight(1f))
-                                MesoTagChip(text = node.protocol)
-                                SignalLatencyBadge(delayMs = node.delayMs)
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
 }
 
 @Composable

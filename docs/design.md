@@ -71,14 +71,14 @@
 ```mermaid
 flowchart LR
     subgraph MobileShell["手机端主工作台 (底部四栏 Scaffold)"]
-        TopBar["顶栏: 品牌/页标题 + 快速查找(🔍) + 外观切换"]
+        TopBar["顶栏显示品牌或页标题，VPN 连接时显示状态标识"]
         Tab1["1. 概览 (Dashboard)"]
         Tab2["2. 节点 (Proxies)"]
         Tab3["3. 订阅 (Profiles)"]
         Tab4["4. 设置 (分组设置菜单)"]
     end
 
-    Sheets["模态 Bottom Sheet: 快速选点 / 全局搜索 / 导入订阅 / 连接元数据详情"]
+    Sheets["模态 Bottom Sheet: 快速选点 / 导入订阅 / 连接元数据详情"]
     SubPages["独立二级页面: 流量统计详情(折线/柱状图) / 活动连接 / 运行日志 / 外观 / 排版 / 代理路由 / 分应用 / 端口终端 / 订阅更新 / 诊断 / 关于"]
     SystemUI["Android 系统级入口: 下拉快捷磁贴(QS Tile) / 实时速率常驻通知 / clash:// 深链接"]
 

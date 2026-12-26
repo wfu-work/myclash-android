@@ -20,13 +20,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,14 +46,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xiaoxi.myclash.common.model.ConnectionState
 import com.xiaoxi.myclash.common.model.ProxyScope
-import com.xiaoxi.myclash.common.model.ThemeMode
 import com.xiaoxi.myclash.common.model.UiSnapshot
 import com.xiaoxi.myclash.common.model.UserAction
 import com.xiaoxi.myclash.service.ServiceClient
 import com.xiaoxi.myclash.service.runtime.IpcPayloadCodec
 import com.xiaoxi.myclash.ui.components.MesoBrandLogo
 import com.xiaoxi.myclash.ui.components.MesoHairlineDivider
-import com.xiaoxi.myclash.ui.components.MesoSearchGlyph
 import com.xiaoxi.myclash.ui.components.MesoTagChip
 import com.xiaoxi.myclash.ui.navigation.MainTab
 import com.xiaoxi.myclash.ui.navigation.MainTabBar
@@ -69,7 +65,6 @@ import com.xiaoxi.myclash.ui.screens.SettingsDetailDispatcher
 import com.xiaoxi.myclash.ui.screens.SettingsMenuScreen
 import com.xiaoxi.myclash.ui.sheets.DeepLinkConfirmDialog
 import com.xiaoxi.myclash.ui.sheets.ImportProfileSheet
-import com.xiaoxi.myclash.ui.sheets.QuickFindCommandSheet
 import com.xiaoxi.myclash.ui.sheets.QuickNodePickerSheet
 import com.xiaoxi.myclash.ui.theme.MesoTheme
 import com.xiaoxi.myclash.ui.theme.MyClashMesoTheme
@@ -270,9 +265,8 @@ private fun MyClashAppShell(
 
     var showQuickNodeSheet by remember { mutableStateOf(false) }
     var showImportSheet by remember { mutableStateOf(false) }
-    var showQuickFindSheet by remember { mutableStateOf(false) }
-    LaunchedEffect(showQuickNodeSheet, showQuickFindSheet) {
-        onPickerVisibility(showQuickNodeSheet || showQuickFindSheet)
+    LaunchedEffect(showQuickNodeSheet) {
+        onPickerVisibility(showQuickNodeSheet)
     }
 
     Column(
@@ -336,34 +330,6 @@ private fun MyClashAppShell(
                     }
                     if (snapshot.connectionState == ConnectionState.CONNECTED && snapshot.settings.proxyScope == ProxyScope.VPN) {
                         MesoTagChip(text = "VPN", tintBg = colors.tint, tintFg = colors.blueInk)
-                    }
-                    if (navState.currentTab != MainTab.PROXIES) {
-                        Spacer(Modifier.weight(1f))
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .clickable(role = Role.Button) { showQuickFindSheet = true },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            MesoSearchGlyph(tint = colors.sub, size = 18.dp)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .clickable(role = Role.Button) {
-                                    val next = if (colors.isDark) ThemeMode.LIGHT else ThemeMode.DARK
-                                    onAction(UserAction.UpdateSettings(snapshot.settings.copy(themeMode = next)))
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (colors.isDark) "☀" else "☾",
-                                color = colors.sub,
-                                fontSize = fonts.h2,
-                            )
-                        }
                     }
                 }
             }
@@ -468,18 +434,6 @@ private fun MyClashAppShell(
             onStageDeepLink = onStageDeepLink,
             onShowToast = onShowToast,
             onDismiss = { showImportSheet = false },
-        )
-    }
-
-    if (showQuickFindSheet) {
-        QuickFindCommandSheet(
-            snapshot = snapshot,
-            onAction = onAction,
-            onRequestConnectToggle = onRequestConnectToggle,
-            onOpenSubPage = onOpenSubPage,
-            onSelectTab = onSelectTab,
-            onOpenImport = { showImportSheet = true },
-            onDismiss = { showQuickFindSheet = false },
         )
     }
 }
