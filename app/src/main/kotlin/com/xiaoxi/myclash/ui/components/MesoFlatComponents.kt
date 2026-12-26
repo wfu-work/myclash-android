@@ -534,6 +534,7 @@ fun SignalLatencyBadge(delayMs: Int, modifier: Modifier = Modifier) {
     val colors = MesoTheme.colors
     val fonts = MesoTheme.fonts
     val (tint, label, activeBars) = when {
+        delayMs == ProxyNodeModel.DELAY_RETRYING -> Triple(colors.blueInk, "重试中", 0)
         delayMs == ProxyNodeModel.DELAY_PENDING -> Triple(colors.blueInk, "测速中", 0)
         delayMs == ProxyNodeModel.DELAY_TIMED_OUT -> Triple(colors.red, "超时", 0)
         delayMs == ProxyNodeModel.DELAY_FAILED -> Triple(colors.red, "失败", 0)

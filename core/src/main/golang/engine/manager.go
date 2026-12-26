@@ -161,7 +161,7 @@ type Manager struct {
 	lastOpts        StartOptions
 	applied         *activeCore
 	delays          map[string]int
-	pendingDelays   map[string]bool
+	pendingDelays   map[string]int
 	testingGroup    string
 	delayCancel     context.CancelFunc
 	delayJobs       sync.WaitGroup
@@ -786,8 +786,8 @@ func (m *Manager) SnapshotJSON() ([]byte, error) {
 		delaysCopy[k] = v
 	}
 	// Overlay progress without erasing previous results on cancellation.
-	for name := range m.pendingDelays {
-		delaysCopy[name] = delayPending
+	for name, status := range m.pendingDelays {
+		delaysCopy[name] = status
 	}
 	testingGroup := m.testingGroup
 	profilesWire := make([]ProfileWire, 0, len(m.state.Profiles))

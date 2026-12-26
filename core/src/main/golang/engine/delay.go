@@ -23,10 +23,14 @@ import (
 
 const (
 	delayTestURL     = "https://www.gstatic.com/generate_204"
-	delayConcurrency = 6
+	delayConcurrency = 3
 	delayTimeout     = 5 * time.Second
+	retryConcurrency = 2
+	retryTimeout     = 12 * time.Second
+	probeStagger     = 200 * time.Millisecond
 
 	// Wire values shared with ProxyNodeModel. Positive values are milliseconds.
+	delayRetrying   = -4
 	delayPending    = -3
 	delayTimedOut   = -2
 	delayUnmeasured = -1
@@ -86,9 +90,9 @@ func (m *Manager) testGroupDelayAsync(groupName, testURL string) error {
 		m.groupCache = preview
 	}
 	m.testingGroup = groupName
-	m.pendingDelays = make(map[string]bool, len(targets))
+	m.pendingDelays = make(map[string]int, len(targets))
 	for _, node := range targets {
-		m.pendingDelays[node.Name()] = true
+		m.pendingDelays[node.Name()] = delayPending
 	}
 	m.appendLogLocked("INFO", "proxy", fmt.Sprintf("开始测速策略组 [%s] (最多 %d 路并发)", groupName, delayConcurrency))
 	m.mu.Unlock()
@@ -173,21 +177,49 @@ func hasChainedProxies(cfg *config.Config) bool {
 }
 
 func (m *Manager) runGroupDelayTest(ctx context.Context, targets []C.Proxy, testURL string) {
-	expected, _ := utils.NewUnsignedRanges[uint16]("200-204")
-	sem := make(chan struct{}, delayConcurrency)
-	var wg sync.WaitGroup
+	// Give every node a first attempt before spending more time on slow ones.
+	// Only retry timeouts, through the same proxy and against the same endpoint.
+	retry := m.runDelayPass(ctx, targets, testURL, delayConcurrency, delayTimeout, false)
+	if len(retry) != 0 && ctx.Err() == nil {
+		m.runDelayPass(ctx, retry, testURL, retryConcurrency, retryTimeout, true)
+	}
+}
 
-	for _, node := range targets {
-		if ctx.Err() != nil {
-			break
+func (m *Manager) runDelayPass(ctx context.Context, targets []C.Proxy, testURL string, parallel int, timeout time.Duration, retrying bool) []C.Proxy {
+	expected, _ := utils.NewUnsignedRanges[uint16]("200-204")
+	sem := make(chan struct{}, parallel)
+	var wg sync.WaitGroup
+	var retry []C.Proxy
+
+schedule:
+	for i, node := range targets {
+		// Avoid a burst of simultaneous handshakes on the physical link.
+		// Queueing and the initial ramp-up don't consume a node's timeout.
+		if i > 0 && i < parallel {
+			select {
+			case <-ctx.Done():
+				break schedule
+			case <-time.After(probeStagger):
+			}
 		}
-		sem <- struct{}{}
+		select {
+		case <-ctx.Done():
+			break schedule
+		case sem <- struct{}{}:
+		}
 		wg.Go(func() {
 			defer func() { <-sem }()
+			if retrying {
+				m.mu.Lock()
+				if ctx.Err() == nil {
+					m.pendingDelays[node.Name()] = delayRetrying
+				}
+				m.mu.Unlock()
+			}
 			if ctx.Err() != nil {
 				return
 			}
-			tCtx, cancel := context.WithTimeout(ctx, delayTimeout)
+			tCtx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 
 			d, err := node.URLTest(tCtx, testURL, expected)
@@ -205,13 +237,18 @@ func (m *Manager) runGroupDelayTest(ctx context.Context, targets []C.Proxy, test
 			}
 			m.mu.Lock()
 			if ctx.Err() == nil {
-				delete(m.pendingDelays, node.Name())
-				m.delays[node.Name()] = ms
+				if ms == delayTimedOut && !retrying {
+					retry = append(retry, node)
+				} else {
+					delete(m.pendingDelays, node.Name())
+					m.delays[node.Name()] = ms
+				}
 			}
 			m.mu.Unlock()
 		})
 	}
 	wg.Wait()
+	return retry
 }
 
 func (m *Manager) CancelDelayTest() {

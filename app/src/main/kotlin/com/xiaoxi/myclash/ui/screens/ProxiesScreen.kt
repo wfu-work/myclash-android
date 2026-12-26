@@ -175,9 +175,10 @@ fun ProxiesScreen(
         }
 
         val groupHint = when {
+            selectedGroup.isTesting -> "首次限时 5 秒，超时节点自动重试一次（12 秒）"
             snapshot.connectionState == ConnectionState.DISCONNECTED ->
-                "无需连接即可测速 · 最多 6 路并发，5 秒超时"
-            selectedGroup.isManualSelector -> "手动选择出口 · 测速最多 6 路并发访问 generate_204 (超时 5s)"
+                "无需连接即可测速 · 超时后自动重试一次"
+            selectedGroup.isManualSelector -> "手动选择出口 · 超时后自动重试一次"
             else -> "自动选路组 (${selectedGroup.type}) · 当前命中：${selectedGroup.selectedNode}"
         }
         Text(text = groupHint, color = colors.muted, fontSize = fonts.small)

@@ -49,21 +49,62 @@ class RuntimeLifecycleTest {
     private val importedIds = mutableListOf<String>()
     private val loopback = InetAddress.getByName("127.0.0.1")
 
+    private suspend fun importProbeProfile(node: ServerSocket) {
+        node.soTimeout = 10_000
+        val yaml = """
+            proxies:
+              - {name: Local, type: http, server: 127.0.0.1, port: ${node.localPort}}
+            proxy-groups:
+              - {name: Probe, type: select, proxies: [Local]}
+        """.trimIndent()
+        send(UserAction.ImportLocalProfile("Probe", yaml))
+        await("probe subscription") { snapshot.activeProfile?.name == "Probe" }
+        importedIds.add(snapshot.activeProfileId)
+    }
+
+    @Test
+    fun vpnProbeRetriesSameNodeAndKeepsTunnelRunning() {
+        assumeTrue("Grant VPN consent on the test emulator first", VpnService.prepare(context) == null)
+        withEmptyWorkspace {
+            val settings = SettingsModel(
+                proxyScope = ProxyScope.VPN,
+                mixedPort = freePort(),
+                accessControlMode = AccessControlMode.WHITELIST,
+                selectedPackages = setOf("com.android.settings"),
+            )
+            send(UserAction.UpdateSettings(settings))
+            ServerSocket(0, 1, loopback).use { node ->
+                importProbeProfile(node)
+                send(UserAction.Connect)
+                await("VPN ready") { snapshot.connectionState == ConnectionState.CONNECTED && snapshot.diagnostics.tunActive }
+                val pid = snapshot.diagnostics.backgroundPid
+                send(UserAction.TestGroupDelay("Probe"))
+                node.accept().use { first ->
+                    first.soTimeout = 5_000
+                    assertEquals("CONNECT www.gstatic.com:443 HTTP/1.1", first.getInputStream().bufferedReader().readLine())
+                    node.accept().use { retry ->
+                        retry.soTimeout = 5_000
+                        assertEquals("CONNECT www.gstatic.com:443 HTTP/1.1", retry.getInputStream().bufferedReader().readLine())
+                        await("retry while connected") { snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_RETRYING }
+                        retry.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
+                    }
+                }
+                await("proxy refusal") {
+                    !snapshot.proxyGroups.single().isTesting && snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_FAILED
+                }
+                assertEquals(pid, snapshot.diagnostics.backgroundPid)
+                assertEquals(ConnectionState.CONNECTED, snapshot.connectionState)
+                assertTrue(snapshot.diagnostics.tunActive && hasTunAddress() && isForeground(TunService::class.java))
+            }
+        }
+    }
+
     @Test
     fun disconnectedGroupProbeUsesNodeWithoutStartingEitherService() = withEmptyWorkspace {
         val settings = SettingsModel(proxyScope = ProxyScope.VPN, mixedPort = freePort())
         send(UserAction.UpdateSettings(settings))
         ServerSocket(0, 1, loopback).use { node ->
-            node.soTimeout = 5_000
-            val yaml = """
-                proxies:
-                  - {name: Local, type: http, server: 127.0.0.1, port: ${node.localPort}}
-                proxy-groups:
-                  - {name: Probe, type: select, proxies: [Local]}
-            """.trimIndent()
-            send(UserAction.ImportLocalProfile("Probe", yaml))
-            await("probe subscription") { snapshot.activeProfile?.name == "Probe" }
-            importedIds.add(snapshot.activeProfileId)
+            importProbeProfile(node)
             assertEquals(ProxyNodeModel.DELAY_UNMEASURED, snapshot.currentNode?.delayMs)
             send(UserAction.TestGroupDelay("Probe"))
             node.accept().use { request ->
@@ -90,9 +131,15 @@ class RuntimeLifecycleTest {
             }
             send(UserAction.TestGroupDelay("Probe"))
             node.accept().use {
-                // Hold the proxy handshake open until the five-second deadline.
-                await("probe timeout") {
-                    !snapshot.proxyGroups.single().isTesting && snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_TIMED_OUT
+                // A stalled handshake should cause one retry through this same proxy.
+                node.accept().use {
+                    await("probe retry") {
+                        snapshot.proxyGroups.single().isTesting && snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_RETRYING
+                    }
+                    assertStopped(settings)
+                    await("probe timeout") {
+                        !snapshot.proxyGroups.single().isTesting && snapshot.currentNode?.delayMs == ProxyNodeModel.DELAY_TIMED_OUT
+                    }
                 }
             }
             assertStopped(settings)

@@ -130,6 +130,7 @@ data class ProxyNodeModel(
 ) {
     // Shared with engine/delay.go. Positive values are milliseconds.
     companion object {
+        const val DELAY_RETRYING = -4
         const val DELAY_PENDING = -3
         const val DELAY_TIMED_OUT = -2
         const val DELAY_UNMEASURED = -1

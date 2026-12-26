@@ -99,14 +99,58 @@ func TestDisconnectedDelayUsesSavedSelectionAndPublishesResults(t *testing.T) {
 	}
 }
 
+func awaitProxyRetry(t *testing.T, m *Manager, requests <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-requests:
+	case <-time.After(delayTimeout + 3*time.Second):
+		t.Fatal("the timed out request did not retry through the selected proxy")
+	}
+	data, err := m.SnapshotJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot CoreSnapshot
+	if err := json.Unmarshal(data, &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	g := snapshot.ProxyGroups[0]
+	if !g.IsTesting || g.Nodes[0].DelayMs != delayRetrying || g.Nodes[1].DelayMs != delayFailed {
+		t.Fatalf("only the timeout should be retried: %+v", g)
+	}
+}
+
+func TestLiveDelayRecoversOnRetryThroughSameProxy(t *testing.T) {
+	m, requests, release := delayFixture(t)
+	if err := m.Start(StartOptions{Mode: "rule", MixedPort: FreeMixedAddr(t).Port}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.testGroupDelayAsync("Main", "http://probe.invalid/generate_204"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-requests:
+	case <-time.After(3 * time.Second):
+		t.Fatal("running core did not send the first probe")
+	}
+	awaitProxyRetry(t, m, requests)
+	close(release)
+	m.delayJobs.Wait()
+	if d := m.delays["Nested"]; !m.running || d <= 0 || d >= int(delayTimeout.Milliseconds()) || len(requests) != 0 {
+		t.Fatalf("expected latency of the successful retry only, got %d", d)
+	}
+}
+
 func TestDisconnectedProbeDeadlineAndRetestCancellation(t *testing.T) {
 	m, requests, _ := delayFixture(t)
 	startProbe(t, m, requests)
+	awaitProxyRetry(t, m, requests)
 	m.delayJobs.Wait()
-	if g := disconnectedGroup(t, m); g.IsTesting || g.Nodes[0].DelayMs != delayTimedOut {
+	if g := disconnectedGroup(t, m); g.IsTesting || g.Nodes[0].DelayMs != delayTimedOut || len(requests) != 0 {
 		t.Fatalf("did not distinguish a deadline from a refusal: %+v", g)
 	}
 	startProbe(t, m, requests)
+	awaitProxyRetry(t, m, requests)
 	m.SetSuspended(true)
 	m.delayJobs.Wait()
 	if g := disconnectedGroup(t, m); g.IsTesting || g.Nodes[0].DelayMs != delayTimedOut {
