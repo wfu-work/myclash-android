@@ -46,9 +46,12 @@ class SigningTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Invalid signing configuration") as error:
                     release.signing_source(env)
                 self.assertNotIn("secret", str(error.exception))
-        for path in ["signing.properties", str(release.ROOT / "signing.properties")]:
-            with self.assertRaisesRegex(ValueError, "outside the project"):
-                release.signing_source({"MYCLASH_SIGNING_FILE": path})
+            # A developer's local signing.properties can be a link to the
+            # external keystore configuration. Exercise only the test fixture.
+            with patch.object(release, "ROOT", file.parent.resolve()):
+                for path in ["signing.properties", str(file.resolve())]:
+                    with self.assertRaisesRegex(ValueError, "outside the project"):
+                        release.signing_source({"MYCLASH_SIGNING_FILE": path})
 
     def test_pin_format(self):
         self.assertEqual("aa" * 32, release.normalize(":".join(["AA"] * 32)))
