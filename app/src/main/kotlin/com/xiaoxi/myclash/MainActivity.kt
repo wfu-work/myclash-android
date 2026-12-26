@@ -25,12 +25,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +58,7 @@ import com.xiaoxi.myclash.ui.components.MesoHairlineDivider
 import com.xiaoxi.myclash.ui.components.MesoSearchGlyph
 import com.xiaoxi.myclash.ui.components.MesoTagChip
 import com.xiaoxi.myclash.ui.navigation.MainTab
+import com.xiaoxi.myclash.ui.navigation.MainTabBar
 import com.xiaoxi.myclash.ui.navigation.NavControllerState
 import com.xiaoxi.myclash.ui.navigation.ProxyScopeSwitchGuard
 import com.xiaoxi.myclash.ui.navigation.SettingsSubPage
@@ -339,31 +337,33 @@ private fun MyClashAppShell(
                     if (snapshot.connectionState == ConnectionState.CONNECTED && snapshot.settings.proxyScope == ProxyScope.VPN) {
                         MesoTagChip(text = "VPN", tintBg = colors.tint, tintFg = colors.blueInk)
                     }
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .clickable(role = Role.Button) { showQuickFindSheet = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        MesoSearchGlyph(tint = colors.sub, size = 18.dp)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .clickable(role = Role.Button) {
-                                val next = if (colors.isDark) ThemeMode.LIGHT else ThemeMode.DARK
-                                onAction(UserAction.UpdateSettings(snapshot.settings.copy(themeMode = next)))
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (colors.isDark) "☀" else "☾",
-                            color = colors.sub,
-                            fontSize = fonts.h2,
-                        )
+                    if (navState.currentTab != MainTab.PROXIES) {
+                        Spacer(Modifier.weight(1f))
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable(role = Role.Button) { showQuickFindSheet = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MesoSearchGlyph(tint = colors.sub, size = 18.dp)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable(role = Role.Button) {
+                                    val next = if (colors.isDark) ThemeMode.LIGHT else ThemeMode.DARK
+                                    onAction(UserAction.UpdateSettings(snapshot.settings.copy(themeMode = next)))
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (colors.isDark) "☀" else "☾",
+                                color = colors.sub,
+                                fontSize = fonts.h2,
+                            )
+                        }
                     }
                 }
             }
@@ -444,71 +444,12 @@ private fun MyClashAppShell(
             }
         }
 
-        // Bottom 4-Tab Navigation Bar (Hidden on Detail Subpages)
         if (navState.activeSubPage == null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.surface)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-            ) {
-                MesoHairlineDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    for (tab in MainTab.entries) {
-                        val selected = navState.currentTab == tab
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable(role = Role.Tab) { onSelectTab(tab) }
-                                .padding(vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .height(24.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) colors.tint else androidx.compose.ui.graphics.Color.Transparent)
-                                    .padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .background(if (selected) colors.blueInk else colors.muted, CircleShape)
-                                    )
-                                    if (tab == MainTab.PROFILES && snapshot.profiles.isNotEmpty()) {
-                                        Text(
-                                            text = snapshot.profiles.size.toString(),
-                                            color = if (selected) colors.blueInk else colors.muted,
-                                            fontSize = fonts.micro,
-                                            fontWeight = FontWeight.SemiBold,
-                                            style = TextStyle(fontFeatureSettings = "tnum"),
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = tab.title,
-                                color = if (selected) colors.blueInk else colors.muted,
-                                fontSize = fonts.micro,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            )
-                        }
-                    }
-                }
-            }
+            MainTabBar(
+                currentTab = navState.currentTab,
+                profileCount = snapshot.profiles.size,
+                onSelectTab = onSelectTab,
+            )
         }
     }
 

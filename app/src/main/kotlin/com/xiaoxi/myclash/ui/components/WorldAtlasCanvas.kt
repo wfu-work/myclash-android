@@ -1,5 +1,6 @@
 package com.xiaoxi.myclash.ui.components
 
+import android.graphics.Paint
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -14,8 +15,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.PointMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -103,20 +105,21 @@ fun WorldAtlasCanvas(
     val context = LocalContext.current
     val colors = MesoTheme.colors
 
-    val landDots: List<Pair<Float, Float>> = remember(context) {
+    val landDots = remember(context) {
         runCatching {
-            context.assets.open("land.txt").bufferedReader().useLines { lines ->
-                val pts = ArrayList<Pair<Float, Float>>(2400)
-                lines.forEachIndexed { rowIdx, row ->
-                    row.forEachIndexed { colIdx, ch ->
-                        if (ch == 'o') {
-                            pts.add((colIdx * 3.1f + 1f) to (rowIdx * 3.1f + 1f))
-                        }
+            val atlas = context.assets.open("land.txt").bufferedReader().use { it.readText() }
+            val points = FloatArray(atlas.count { it == 'o' } * 2)
+            var index = 0
+            atlas.lineSequence().forEachIndexed { rowIdx, row ->
+                row.forEachIndexed { colIdx, ch ->
+                    if (ch == 'o') {
+                        points[index++] = colIdx * 3.1f + 1f
+                        points[index++] = rowIdx * 3.1f + 1f
                     }
                 }
-                pts
             }
-        }.getOrDefault(emptyList())
+            points
+        }.getOrElse { FloatArray(0) }
     }
 
     // Animate a connection or destination change once. The retained layer then
@@ -144,15 +147,25 @@ fun WorldAtlasCanvas(
             val offsetY = (size.height - AtlasProjectionMath.VIEWBOX_HEIGHT * scale) * 0.5f -
                 AtlasProjectionMath.VIEWBOX_TOP * scale
 
-            fun toScreen(vx: Float, vy: Float): Offset = Offset(vx * scale + offsetX, vy * scale + offsetY)
-
-            val points = landDots.mapNotNull { (vx, vy) ->
-                toScreen(vx, vy).takeIf { it.x in -4f..(size.width + 4f) && it.y in -4f..(size.height + 4f) }
+            // Submit one Android draw command for the visible dots. Compose's
+            // List<Offset> overload records a separate drawPoint for each dot.
+            val points = FloatArray(landDots.size)
+            var count = 0
+            for (i in landDots.indices step 2) {
+                val x = landDots[i] * scale + offsetX
+                val y = landDots[i + 1] * scale + offsetY
+                if (x in -4f..(size.width + 4f) && y in -4f..(size.height + 4f)) {
+                    points[count++] = x
+                    points[count++] = y
+                }
             }
-            val diameter = (2.24f * scale).coerceAtLeast(2.2f)
-            val color = colors.mapDot.copy(alpha = 0.55f)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.mapDot.copy(alpha = 0.55f).toArgb()
+                strokeWidth = (2.24f * scale).coerceAtLeast(2.2f)
+                strokeCap = Paint.Cap.ROUND
+            }
             onDrawBehind {
-                drawPoints(points, PointMode.Points, color, diameter, StrokeCap.Round)
+                if (count > 0) drawContext.canvas.nativeCanvas.drawPoints(points, 0, count, paint)
             }
         })
         Canvas(modifier = Modifier.fillMaxSize().graphicsLayer()) {
