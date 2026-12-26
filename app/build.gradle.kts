@@ -151,7 +151,8 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            // Compress the Mihomo native library for direct APK distribution.
+            useLegacyPackaging = true
             if (splitApks) excludes += setOf("**/armeabi-v7a/*.so", "**/x86/*.so")
         }
         resources {
