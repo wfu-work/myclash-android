@@ -1,0 +1,10 @@
+# 复制到 ~/.config/myclash-android/signing.properties，权限设为 600。
+# 也可用 MYCLASH_SIGNING_FILE 指定项目外的配置文件绝对路径。
+# UTF-8，每行一项，等号后按原文读取。不要加引号或使用 shell 变量。
+MYCLASH_STORE_FILE=/absolute/path/to/myclash-release.p12
+MYCLASH_KEY_ALIAS=myclash
+MYCLASH_STORE_PASSWORD=
+# PKCS12 通常使用与密钥库相同的密码，两项都要填写。
+MYCLASH_KEY_PASSWORD=
+# 签名证书的 SHA-256 指纹，允许带冒号。请与发布记录独立核对。
+MYCLASH_CERT_SHA256=

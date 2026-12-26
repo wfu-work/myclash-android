@@ -1,1 +1,1 @@
--keep class com.myclash.android.common.model.** { *; }
+-keep class com.xiaoxi.myclash.common.model.** { *; }

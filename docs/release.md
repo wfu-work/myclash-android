@@ -66,13 +66,27 @@ python3 scripts/benchmark_csv.py before-*.log after-*.log > comparison.csv
 
 ## 签名打包
 
+### 临时密钥演练
+
 ```bash
 python3 scripts/release.py --rehearsal --version-code 1 --version-name 0.1.0
 ```
 
-演练模式在临时目录生成 30 天有效期的 RSA 3072 PKCS12，退出时清理密钥。包名为 `com.myclash.android.rehearsal`，每次演练证书不同，重复安装需使用空白设备或先移除旧的演练包。演练产物只供验证。
+演练模式在临时目录生成 30 天有效期的 RSA 3072 PKCS12，退出时清理密钥。包名为 `com.xiaoxi.myclash.rehearsal`，每次演练证书不同，重复安装需使用空白设备或先移除旧的演练包。演练产物只供验证。
 
-正式模式保留包名 `com.myclash.android`。在本地密钥管理器或受保护的 CI 环境中注入以下五个环境变量。不要将密码、密钥或明文环境文件放进项目，关闭 shell 跟踪和 CI 密钥回显。
+### 配置 Release 签名
+
+Android Studio、Gradle 和 `scripts/release.py --production` 共用以下配置。已有发行版请沿用原签名证书。密钥库和包含密码的配置文件都放在项目外，关闭 shell 跟踪和 CI 密钥回显。
+
+本机首次配置时，从仓库根目录运行以下命令，再用编辑器填写[模板](../signing.properties.example)中的五项。文件采用 UTF-8，每行 `名称=值`，第一个等号后的字符按原文读取。不要加引号、写 `export` 或引用 shell 变量。
+
+```bash
+mkdir -p "$HOME/.config/myclash-android"
+config="$HOME/.config/myclash-android/signing.properties"
+test -e "$config" || install -m 600 signing.properties.example "$config"
+```
+
+要切换配置文件，可用 `MYCLASH_SIGNING_FILE` 指定项目外的绝对路径。CI 可通过密钥管理器直接注入下表的五个同名环境变量。只要设置了其中任意一项，就只读取环境变量，缺项会报错，避免混用本机密钥。
 
 | 变量 | 取值 |
 | --- | --- |
@@ -82,12 +96,31 @@ python3 scripts/release.py --rehearsal --version-code 1 --version-name 0.1.0
 | MYCLASH_KEY_PASSWORD | 对应私钥的密码 |
 | MYCLASH_CERT_SHA256 | 独立核对过的签名证书 DER SHA-256，允许冒号分隔。上传密钥与商店分发密钥不同的情况下使用本次本地签名证书 |
 
+用 `keytool -list -v -keystore /absolute/path/to/myclash-release.p12 -alias myclash` 查看指纹。替换路径和别名，按提示输入密码，再与可信的证书记录比对。PKCS12 的两个密码相同时，两项仍需填写。
+
+### Android Studio 与 Gradle
+
+配置后重新同步工程，选择 `release` 构建变体，或在仓库根目录运行以下命令。
+
+```bash
+./gradlew :app:checkReleaseSigning :app:signingReport
+./gradlew :app:assembleRelease :app:bundleRelease
+```
+
+签名产物位于 `app/build/outputs/apk/release/app-release.apk` 和 `app/build/outputs/bundle/release/app-release.aab`。未配置时，Gradle 提示 Release 未签名，Debug 继续使用默认调试签名。已指定配置但缺项、证书指纹不符或使用调试、演练证书时，Release 构建会中止。
+
+### 生成正式交付包
+
+正式包的应用 ID 为 `com.xiaoxi.myclash`。Android 会将它与旧包名的版本分别安装。旧版的订阅、设置和 VPN 授权不会自动迁移。交付时使用发布脚本，确保所有产物都经过检查。
+
 ```bash
 # 由发布系统提供大于上一版的版本号和目标版本名
 python3 scripts/release.py --production --version-code "$VERSION_CODE" --version-name "$VERSION_NAME"
 ```
 
-凭据缺失、指纹不符、已知调试或演练证书会中止。构建脚本不给 Gradle 传递这组凭据，签名工具通过环境变量读取密码。脚本依次执行单元测试、Release lint、R8 构建、APK 签名和验签、AAB 签名和严格验签，检查 APK 包名、版本、ABI、调试标记、ZIP 对齐以及两种包内原生库 ELF 加载段的 16 KiB 对齐。只把通过检查的结果放到新的 app/build/distributions/模式/版本目录。APK 和 AAB 分别保存 mapping 文件。直接运行 Gradle 产生的未签名 Release 文件不用于交付。
+正式模式缺少凭据时会在构建前中止。发布脚本通过 `-PmyclashExternalSigning=true` 让 Gradle 跳过本地签名配置，并从 Gradle 子进程环境中移除 `MYCLASH_*`。脚本在构建后单独签名，签名工具通过环境变量读取密码。
+
+脚本执行单元测试、Release lint、R8 构建、APK 签名和验签、AAB 签名和严格验签，检查 APK 包名、版本、ABI、调试标记、ZIP 对齐以及两种包内原生库 ELF 加载段的 16 KiB 对齐。只把通过检查的结果放到新的 `app/build/distributions/模式/版本` 目录。APK 和 AAB 分别保存 mapping 文件。
 
 进入脚本最后输出的目录执行 `shasum -a 256 -c SHA256SUMS`。将 release.json、两份 mapping、哈希清单和对应源码版本归档。mapping 仅内部保留。正式发布前再次核对渠道证书、版本递增、覆盖安装与数据保留、签名版 VPN 连接、真机验收、隐私与权限说明和商店检查结果。脚本不会上传或发布。
 
@@ -99,8 +132,8 @@ python3 scripts/release.py --production --version-code "$VERSION_CODE" --version
 ```bash
 SERIAL=emulator-5554
 adb -s "$SERIAL" install ./*-arm64-v8a.apk
-adb -s "$SERIAL" shell am start -W -n com.myclash.android.rehearsal/com.myclash.android.MainActivity
-adb -s "$SERIAL" shell pidof com.myclash.android.rehearsal:background
+adb -s "$SERIAL" shell am start -W -n com.xiaoxi.myclash.rehearsal/com.xiaoxi.myclash.MainActivity
+adb -s "$SERIAL" shell pidof com.xiaoxi.myclash.rehearsal:background
 adb -s "$SERIAL" shell uiautomator dump /data/local/tmp/myclash-rehearsal.xml
 adb -s "$SERIAL" shell cat /data/local/tmp/myclash-rehearsal.xml | grep -o '导入第一份订阅'
 adb -s "$SERIAL" shell rm /data/local/tmp/myclash-rehearsal.xml

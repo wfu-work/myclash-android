@@ -24,7 +24,7 @@
 - Tampered or corrupted `profiles.bin` ciphertext must fail decryption cleanly, lock further overwrites to preserve data, and surface an explicit error notice in `UiSnapshot`.
 - Traffic bit-packing (`Long` packing upload + download across B/KB/MB/GB scales) must handle zero, sub-KB, multi-MB/s, and multi-GB values without signed integer overflow or negative rates.
 - VPN LAN-bypass CIDR route calculation must exclude private RFC1918 subnets (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`) while explicitly retaining `172.19.0.2/32` so virtual DNS hijacking continues working.
-- Self-package (`com.myclash.android`) must always be excluded from VPN capture in default/blacklist modes and `VpnService.protect(fd)` failure must block outbound dial to prevent routing loops.
+- Self-package (`com.xiaoxi.myclash`) must always be excluded from VPN capture in default/blacklist modes and `VpnService.protect(fd)` failure must block outbound dial to prevent routing loops.
 
 ---
 
@@ -33,11 +33,11 @@
 **Files:**
 - Create: `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradle/libs.versions.toml`, `.gitignore`
 - Create: `common/build.gradle.kts`
-- Create: `common/src/main/kotlin/com/myclash/android/common/model/Models.kt`
-- Create: `common/src/main/kotlin/com/myclash/android/common/traffic/TrafficBitPacker.kt`
-- Create: `common/src/main/kotlin/com/myclash/android/common/traffic/TrafficAnalyticsStore.kt`
-- Create: `common/src/main/kotlin/com/myclash/android/common/crypto/VaultCrypto.kt`
-- Test: `common/src/test/kotlin/com/myclash/android/common/TrafficAndCryptoTest.kt`
+- Create: `common/src/main/kotlin/com/xiaoxi/myclash/common/model/Models.kt`
+- Create: `common/src/main/kotlin/com/xiaoxi/myclash/common/traffic/TrafficBitPacker.kt`
+- Create: `common/src/main/kotlin/com/xiaoxi/myclash/common/traffic/TrafficAnalyticsStore.kt`
+- Create: `common/src/main/kotlin/com/xiaoxi/myclash/common/crypto/VaultCrypto.kt`
+- Test: `common/src/test/kotlin/com/xiaoxi/myclash/common/TrafficAndCryptoTest.kt`
 
 **Interfaces:**
 - Produces: `UiSnapshot`, `UserAction`, `SettingsModel`, `ProxyScope`, `RoutingMode`, `ThemeMode`, `AccessControlMode`, `TrafficPeriod`, `TrafficBitPacker.pack(up, down): Long` / `unpack(packed): Pair<Long, Long>`, `TrafficAnalyticsStore`, `VaultCrypto`.
@@ -74,8 +74,8 @@
 - Create: `patches/pidfd_linux_android_disabled.go`, `scripts/build-go-android.sh`
 - Create: `core/build.gradle.kts`, `core/consumer-rules.pro`
 - Create: `core/src/main/cpp/CMakeLists.txt`, `core/src/main/cpp/bridge.c`
-- Create: `core/src/main/kotlin/com/myclash/android/core/CoreGateway.kt`, `NativeBridge.kt`, `JniCoreGateway.kt`
-- Test: `core/src/test/kotlin/com/myclash/android/core/CoreContractTest.kt`
+- Create: `core/src/main/kotlin/com/xiaoxi/myclash/core/CoreGateway.kt`, `NativeBridge.kt`, `JniCoreGateway.kt`
+- Test: `core/src/test/kotlin/com/xiaoxi/myclash/core/CoreContractTest.kt`
 
 **Interfaces:**
 - Consumes: `:common` models & `TrafficBitPacker`, `libmyclash.a` / `libmyclash.h`.
@@ -91,11 +91,11 @@
 
 **Files:**
 - Create: `service/build.gradle.kts`, `service/src/main/AndroidManifest.xml`
-- Create: `service/src/main/aidl/com/myclash/android/service/ipc/ISnapshotObserver.aidl`, `IMyClashService.aidl`
-- Create: `service/src/main/kotlin/com/myclash/android/service/vpn/VpnRoutePlanner.kt`
-- Create: `service/src/main/kotlin/com/myclash/android/service/runtime/ClashRuntimeController.kt`, `AppUidResolver.kt`, `NetworkMonitor.kt`, `NotificationPresenter.kt`
-- Create: `service/src/main/kotlin/com/myclash/android/service/TunService.kt`, `ProxyOnlyService.kt`, `RemoteService.kt`, `ServiceClient.kt`
-- Test: `service/src/test/kotlin/com/myclash/android/service/VpnRouteAndControllerTest.kt`
+- Create: `service/src/main/aidl/com/xiaoxi/myclash/service/ipc/ISnapshotObserver.aidl`, `IMyClashService.aidl`
+- Create: `service/src/main/kotlin/com/xiaoxi/myclash/service/vpn/VpnRoutePlanner.kt`
+- Create: `service/src/main/kotlin/com/xiaoxi/myclash/service/runtime/ClashRuntimeController.kt`, `AppUidResolver.kt`, `NetworkMonitor.kt`, `NotificationPresenter.kt`
+- Create: `service/src/main/kotlin/com/xiaoxi/myclash/service/TunService.kt`, `ProxyOnlyService.kt`, `RemoteService.kt`, `ServiceClient.kt`
+- Test: `service/src/test/kotlin/com/xiaoxi/myclash/service/VpnRouteAndControllerTest.kt`
 
 **Interfaces:**
 - Consumes: `:common` models/stores, `:core` `CoreGateway`.
@@ -111,11 +111,11 @@
 
 **Files:**
 - Create: `app/build.gradle.kts`, `app/proguard-rules.pro`, `app/src/main/AndroidManifest.xml`, `app/src/main/res/...`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/theme/MesoTheme.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/components/MesoFlatComponents.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/components/WorldAtlasCanvas.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/components/TrafficCharts.kt`
-- Test: `app/src/test/kotlin/com/myclash/android/ui/ChartAndAtlasMathTest.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/theme/MesoTheme.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/components/MesoFlatComponents.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/components/WorldAtlasCanvas.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/components/TrafficCharts.kt`
+- Test: `app/src/test/kotlin/com/xiaoxi/myclash/ui/ChartAndAtlasMathTest.kt`
 
 **Interfaces:**
 - Consumes: `:common` models.
@@ -130,18 +130,18 @@
 ### Task 6: `:app` 4-Tab Workspace, Grouped Settings + 11 Detail Subpages, Quick Settings Tile & End-to-End Build Verification
 
 **Files:**
-- Create: `app/src/main/kotlin/com/myclash/android/MainViewModel.kt`, `MainActivity.kt`, `MyClashApplication.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/tile/MyClashTileService.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/navigation/NavState.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/screens/DashboardScreen.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/screens/ProxiesScreen.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/screens/ProfilesScreen.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/screens/SettingsMenuScreen.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/screens/TrafficAnalyticsScreen.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/screens/MonitoringScreens.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/screens/SettingsDetailScreens.kt`
-- Create: `app/src/main/kotlin/com/myclash/android/ui/sheets/ModalSheets.kt`
-- Test: `app/src/test/kotlin/com/myclash/android/NavigationAndDeepLinkTest.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/MainViewModel.kt`, `MainActivity.kt`, `MyClashApplication.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/tile/MyClashTileService.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/navigation/NavState.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/screens/DashboardScreen.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/screens/ProxiesScreen.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/screens/ProfilesScreen.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/screens/SettingsMenuScreen.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/screens/TrafficAnalyticsScreen.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/screens/MonitoringScreens.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/screens/SettingsDetailScreens.kt`
+- Create: `app/src/main/kotlin/com/xiaoxi/myclash/ui/sheets/ModalSheets.kt`
+- Test: `app/src/test/kotlin/com/xiaoxi/myclash/NavigationAndDeepLinkTest.kt`
 
 **Interfaces:**
 - Consumes: `:service` `ServiceClient`, `:app` Meso components/charts.

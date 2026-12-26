@@ -167,20 +167,20 @@ myclash-android/
 │   ├── disable_pidfd_on_android.patch
 │   └── remove_64bits_syscall_on_32bit_linux.patch
 ├── common/                          # 基础跨进程原语、加密工具、兼容封装与常量
-│   └── src/main/kotlin/com/myclash/android/common/
+│   └── src/main/kotlin/com/xiaoxi/myclash/common/
 ├── core/                            # 跨语言内核桥接层 (Kotlin <-> C JNI <-> CGO Mihomo)
 │   └── src/main/
 │       ├── golang/myclashcore/      # Go 胶水层：配置白名单净化、AES-GCM 存储、Mihomo 驱动
 │       ├── cpp/                     # CMake + libbridge.so (JNI 方法与 CompletableDeferred 回调)
-│       └── kotlin/com/myclash/android/core/
+│       └── kotlin/com/xiaoxi/myclash/core/
 ├── service/                         # :background 独立后台进程 (VPN / 本地端口 / IPC / Tile 数据源)
-│   └── src/main/kotlin/com/myclash/android/service/
+│   └── src/main/kotlin/com/xiaoxi/myclash/service/
 │       ├── TunService.kt            # VpnService 实现与路由表/分应用构建
 │       ├── ProxyOnlyService.kt      # 纯本地混合端口前台服务（免 VPN 授权）
 │       ├── RemoteService.kt         # KAIDL Binder 服务端
 │       └── runtime/                 # ClashRuntime 协程互斥与模块 (Tun / Network / Suspend / Notify)
 └── app/                             # 主进程 UI 宿主 (Jetpack Compose Meso 界面 + TileService)
-    └── src/main/kotlin/com/myclash/android/
+    └── src/main/kotlin/com/xiaoxi/myclash/
         ├── MainActivity.kt          # 单 Activity + Compose 导航与 DeepLink 拦截确认
         ├── tile/MyClashTileService.kt
         └── ui/                      # Meso Theme Token、Canvas 点阵地图/流量图及各页面组件
@@ -190,7 +190,7 @@ myclash-android/
 
 ```mermaid
 flowchart TD
-    subgraph UIProcess["主进程 (com.myclash.android)"]
+    subgraph UIProcess["主进程 (com.xiaoxi.myclash)"]
         Compose["Jetpack Compose Meso 视图 (概览 / 节点 / 订阅 / 分组设置与二级子页)"]
         VM["MainViewModel (收集只读 StateFlow<UiSnapshot>)"]
         Tile["MyClashTileService (系统快捷磁贴)"]
@@ -246,7 +246,7 @@ flowchart TD
   - `NetworkObserveModule` 通过 `ConnectivityManager.registerDefaultNetworkCallback`（排除 `TRANSPORT_VPN`）实时监听 Wi-Fi / 蜂窝网络切换，动态提取当前物理网络的 `LinkProperties.dnsServers` 通过 `notifyDnsChanged` 喂给 Mihomo 的 `system://` 上游，并在网络切换瞬间主动清理已失效的陈旧连接池。
 
 #### 3. 进程识别（归属应用匹配）与分应用代理
-- **系统级分应用过滤**：建立 VPN 时根据用户设置调用 `Builder.addAllowedApplication(pkg)`（白名单模式）或 `Builder.addDisallowedApplication(pkg)`（黑名单模式，且默认排除 `com.myclash.android` 自身作为兜底防环路）。
+- **系统级分应用过滤**：建立 VPN 时根据用户设置调用 `Builder.addAllowedApplication(pkg)`（白名单模式）或 `Builder.addDisallowedApplication(pkg)`（黑名单模式，且默认排除 `com.xiaoxi.myclash` 自身作为兜底防环路）。
 - **活动连接应用归属**：在 Android 10+ (`Build.VERSION.SDK_INT >= 29`) 上，Go 内核通过 JNI 回调 `ConnectivityManager.getConnectionOwnerUid(protocol, localAddr, remoteAddr)` 获取 UID；在 Android 8.0–9.0 上直接解析 `/proc/net/tcp[6]` 与 `/proc/net/udp[6]`。`:service` 进程维护 `UID -> (PackageName, AppLabel)` 内存缓存（监听 `ACTION_PACKAGE_ADDED / REMOVED` 增量刷新），使「活动连接」列表能直观展示每个连接来自哪个手机 App。
 
 #### 4. 移动端功耗与内存治理（关键质量指标）

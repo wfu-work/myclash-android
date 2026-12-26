@@ -106,7 +106,7 @@ SERIAL=emulator-5554  # 替换为 adb devices 中的目标设备序列号
 adb -s "$SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-需要生成分架构 APK、通用 APK 或 AAB 时，请参阅[签名打包与验签流程](docs/release.md#签名打包)。
+Debug 使用 Android 默认调试签名。要在 Android Studio 或 Gradle 中签名 Release，请将[签名模板](signing.properties.example)复制到项目外的 `~/.config/myclash-android/signing.properties` 并填写。未配置时，Gradle 仍生成未签名的 Release。分架构 APK、通用 APK 与 AAB 的构建和验签见[签名打包](docs/release.md#签名打包)。
 
 ## 开发与测试
 

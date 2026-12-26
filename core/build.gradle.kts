@@ -7,7 +7,7 @@ plugins {
 val nativeAbis = listOf("arm64-v8a", "x86_64")
 
 android {
-    namespace = "com.myclash.android.core"
+    namespace = "com.xiaoxi.myclash.core"
     compileSdk = 35
     ndkVersion = "29.0.14206865"
 

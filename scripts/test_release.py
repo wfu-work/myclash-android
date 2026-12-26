@@ -13,6 +13,43 @@ class SigningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "MYCLASH_STORE_FILE"):
             release.production_config({})
 
+    def test_local_template_and_environment_precedence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            store = folder / "test key.p12"
+            store.touch()
+            file = folder / "signing.properties"
+            template = (release.ROOT / "signing.properties.example").read_text(encoding="utf-8")
+            file.write_text(template, encoding="utf-8")
+            env = {"MYCLASH_SIGNING_FILE": str(file)}
+            fields = release.signing_source(env)
+            self.assertEqual(set(fields), {"MYCLASH_" + k for k in release.FIELDS})
+            with self.assertRaisesRegex(ValueError, "MYCLASH_STORE_PASSWORD"):
+                release.production_config(fields)
+            fields.update(MYCLASH_STORE_FILE=str(store), MYCLASH_STORE_PASSWORD="a=#b c",
+                          MYCLASH_KEY_PASSWORD="key", MYCLASH_CERT_SHA256="AB:" * 31 + "AB")
+            file.write_text("".join(f"{k}={v}\n" for k, v in fields.items()), encoding="utf-8")
+            cfg = release.production_config(release.signing_source(env))
+            self.assertEqual(cfg["STORE_PASSWORD"], "a=#b c")
+            self.assertEqual(cfg["CERT_SHA256"], "ab" * 32)
+            # A partial CI configuration must never pick up the rest from disk.
+            env["MYCLASH_KEY_ALIAS"] = "ci"
+            with self.assertRaisesRegex(ValueError, "MYCLASH_STORE_FILE"):
+                release.production_config(release.signing_source(env))
+
+    def test_bad_configuration_is_rejected_without_echoing_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "signing.properties"
+            env = {"MYCLASH_SIGNING_FILE": str(file)}
+            for data in ["MYCLASH_KEY_PASSWORD=secret\n" * 2, "UNKNOWN=secret", "secret"]:
+                file.write_text(data)
+                with self.assertRaisesRegex(ValueError, "Invalid signing configuration") as error:
+                    release.signing_source(env)
+                self.assertNotIn("secret", str(error.exception))
+        for path in ["signing.properties", str(release.ROOT / "signing.properties")]:
+            with self.assertRaisesRegex(ValueError, "outside the project"):
+                release.signing_source({"MYCLASH_SIGNING_FILE": path})
+
     def test_pin_format(self):
         self.assertEqual("aa" * 32, release.normalize(":".join(["AA"] * 32)))
         for pin in ["", "xx" * 32, "a" * 65]:
@@ -30,10 +67,11 @@ class SigningTests(unittest.TestCase):
                         release.signing_config(False, None)
 
     def test_secrets_are_not_sent_to_gradle(self):
-        with patch.dict(release.os.environ, {"MYCLASH_STORE_PASSWORD": "dummy"}):
+        env = {"MYCLASH_STORE_PASSWORD": "dummy", "MYCLASH_SIGNING_FILE": "/some/config"}
+        with patch.dict(release.os.environ, env):
             with patch("release.subprocess.run") as command:
                 release.run("./gradlew", ":app:assembleRelease")
-                self.assertNotIn("MYCLASH_STORE_PASSWORD", command.call_args.kwargs["env"])
+                self.assertTrue(env.keys().isdisjoint(command.call_args.kwargs["env"]))
 
     def test_incomplete_split_fails(self):
         with tempfile.TemporaryDirectory() as tmp:

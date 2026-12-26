@@ -1,1 +1,1 @@
--keep class com.myclash.android.core.NativeBridge { *; }
+-keep class com.xiaoxi.myclash.core.NativeBridge { *; }

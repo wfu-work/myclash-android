@@ -109,7 +109,7 @@ static jbyteArray consume_go_utf8_bytes(JNIEnv *env, char *go_str) {
 }
 
 JNIEXPORT jbyteArray JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeInit(JNIEnv *env, jclass clazz, jbyteArray work_dir, jbyteArray hex_key) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeInit(JNIEnv *env, jclass clazz, jbyteArray work_dir, jbyteArray hex_key) {
     (void)clazz;
     char *c_dir = copy_utf8_bytes_to_cstring(env, work_dir);
     char *c_key = copy_utf8_bytes_to_cstring(env, hex_key);
@@ -120,7 +120,7 @@ Java_com_myclash_android_core_NativeBridge_nativeInit(JNIEnv *env, jclass clazz,
 }
 
 JNIEXPORT jbyteArray JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeStart(JNIEnv *env, jclass clazz, jbyteArray options_json) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeStart(JNIEnv *env, jclass clazz, jbyteArray options_json) {
     (void)clazz;
     char *c_opts = copy_utf8_bytes_to_cstring(env, options_json);
     char *err = mcStart(c_opts);
@@ -129,14 +129,14 @@ Java_com_myclash_android_core_NativeBridge_nativeStart(JNIEnv *env, jclass clazz
 }
 
 JNIEXPORT jbyteArray JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeStop(JNIEnv *env, jclass clazz) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeStop(JNIEnv *env, jclass clazz) {
     (void)clazz;
     char *err = mcStop();
     return consume_go_utf8_bytes(env, err);
 }
 
 JNIEXPORT jbyteArray JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeDispatchJson(JNIEnv *env, jclass clazz, jbyteArray action_json) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeDispatchJson(JNIEnv *env, jclass clazz, jbyteArray action_json) {
     (void)clazz;
     char *c_act = copy_utf8_bytes_to_cstring(env, action_json);
     char *err = mcDispatchJson(c_act);
@@ -145,21 +145,21 @@ Java_com_myclash_android_core_NativeBridge_nativeDispatchJson(JNIEnv *env, jclas
 }
 
 JNIEXPORT jbyteArray JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeGetSnapshotJson(JNIEnv *env, jclass clazz) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeGetSnapshotJson(JNIEnv *env, jclass clazz) {
     (void)clazz;
     char *snap = mcGetSnapshotJson();
     return consume_go_utf8_bytes(env, snap);
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeQueryTrafficPacked(JNIEnv *env, jclass clazz) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeQueryTrafficPacked(JNIEnv *env, jclass clazz) {
     (void)env;
     (void)clazz;
     return (jlong)mcQueryTrafficPacked();
 }
 
 JNIEXPORT jlongArray JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeRuntimeStats(JNIEnv *env, jclass clazz) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeRuntimeStats(JNIEnv *env, jclass clazz) {
     (void)clazz;
     long long flags, up, down;
     mcRuntimeStats(&flags, &up, &down);
@@ -170,14 +170,14 @@ Java_com_myclash_android_core_NativeBridge_nativeRuntimeStats(JNIEnv *env, jclas
 }
 
 JNIEXPORT void JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeSuspend(JNIEnv *env, jclass clazz, jboolean suspended) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeSuspend(JNIEnv *env, jclass clazz, jboolean suspended) {
     (void)env;
     (void)clazz;
     mcSuspend(suspended == JNI_TRUE ? 1 : 0);
 }
 
 JNIEXPORT void JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeNotifyDnsChanged(JNIEnv *env, jclass clazz, jbyteArray dns_csv) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeNotifyDnsChanged(JNIEnv *env, jclass clazz, jbyteArray dns_csv) {
     (void)clazz;
     char *c_csv = copy_utf8_bytes_to_cstring(env, dns_csv);
     mcNotifyDnsChanged(c_csv);
@@ -185,7 +185,7 @@ Java_com_myclash_android_core_NativeBridge_nativeNotifyDnsChanged(JNIEnv *env, j
 }
 
 JNIEXPORT void JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeForceGc(JNIEnv *env, jclass clazz) {
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeForceGc(JNIEnv *env, jclass clazz) {
     (void)env;
     (void)clazz;
     mcForceGc();
@@ -202,7 +202,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) {
         return JNI_ERR;
     }
-    jclass local_cls = (*env)->FindClass(env, "com/myclash/android/core/NativeBridge");
+    jclass local_cls = (*env)->FindClass(env, "com/xiaoxi/myclash/core/NativeBridge");
     if (local_cls == NULL) {
         __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, "Failed to find NativeBridge class");
         return JNI_ERR;
@@ -227,7 +227,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
 }
 
 JNIEXPORT jbyteArray JNICALL
-Java_com_myclash_android_core_NativeBridge_nativeGetPulseJson(JNIEnv *env, jclass clazz,
+Java_com_xiaoxi_myclash_core_NativeBridge_nativeGetPulseJson(JNIEnv *env, jclass clazz,
                                                              jboolean connections, jboolean logs) {
     (void)clazz;
     return consume_go_utf8_bytes(env, mcGetPulseJson(connections, logs));

@@ -158,7 +158,7 @@ proxies:
     port: 443
     password: "pw"
     certificate: "../vault_dek.wrapped"
-    private-key: "/data/user/0/com.myclash.android/files/vault_dek.wrapped"
+    private-key: "/data/user/0/com.xiaoxi.myclash/files/vault_dek.wrapped"
     custom-ca: "../../ca.pem"
     ech-opts:
       enable: true

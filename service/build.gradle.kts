@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.myclash.android.service"
+    namespace = "com.xiaoxi.myclash.service"
     compileSdk = 35
 
     defaultConfig {

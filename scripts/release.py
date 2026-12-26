@@ -15,7 +15,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 ABIS = {"arm64-v8a", "x86_64"}
-PACKAGE = "com.myclash.android"
+PACKAGE = "com.xiaoxi.myclash"
 JAVA_EN = ["-J-Duser.language=en", "-J-Duser.country=US"]
 FIELDS = ("STORE_FILE", "STORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD", "CERT_SHA256")
 
@@ -48,12 +48,36 @@ def normalize(pin):
     return pin
 
 
+def signing_source(env):
+    # Never mix a partially configured CI environment with a local signing key.
+    names = {"MYCLASH_" + field for field in FIELDS}
+    if names.intersection(env):
+        return env
+    default = Path.home() / ".config/myclash-android/signing.properties"
+    path = Path(env.get("MYCLASH_SIGNING_FILE", default))
+    require(path.is_absolute() and ROOT not in path.resolve().parents,
+            "Use an absolute signing configuration path outside the project")
+    if not path.exists() and "MYCLASH_SIGNING_FILE" not in env:
+        return {}
+    values = {}
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        name, separator, value = line.partition("=")
+        require(separator and name in names and name not in values,
+                f"Invalid signing configuration at line {number}")
+        values[name] = value
+    return values
+
+
 def production_config(env):
     cfg = {k: env.get("MYCLASH_" + k, "") for k in FIELDS}
     missing = ["MYCLASH_" + k for k, v in cfg.items() if not v]
     require(not missing, "Missing " + ", ".join(missing))
     cfg["CERT_SHA256"] = normalize(cfg["CERT_SHA256"])
-    path = Path(cfg["STORE_FILE"]).expanduser().resolve()
+    path = Path(cfg["STORE_FILE"]).expanduser()
+    require(path.is_absolute(), "Use an absolute keystore path")
+    path = path.resolve()
     require(path.is_file() and ROOT not in path.parents, "Use a keystore outside the project")
     cfg["STORE_FILE"] = str(path)
     require(not cfg["KEY_ALIAS"].startswith("-"), "Invalid key alias")
@@ -70,7 +94,7 @@ def signing_config(rehearsal, private):
             "-dname", "CN=MyClash Rehearsal", "-storepass:env", "STORE_SECRET",
             "-keypass:env", "KEY_SECRET", auth=cfg)
     else:
-        cfg = production_config(os.environ)
+        cfg = production_config(signing_source(os.environ))
     cert = run("keytool", "-exportcert", "-keystore", cfg["STORE_FILE"], "-alias", cfg["KEY_ALIAS"],
                "-storepass:env", "STORE_SECRET", auth=cfg, capture=True)
     pin = hashlib.sha256(cert).hexdigest()
@@ -141,7 +165,7 @@ def build(args):
         cfg = signing_config(args.rehearsal, Path(private))
         tools = sdk_path() / "build-tools/35.0.1"
         require((tools/"apksigner").is_file(), "Install Android SDK build-tools 35.0.1")
-        cmd = ["./gradlew", "--max-workers=2", "--console=plain",
+        cmd = ["./gradlew", "--max-workers=2", "--console=plain", "-PmyclashExternalSigning=true",
                "-PmyclashRehearsal=" + str(args.rehearsal).lower(),
                f"-PmyclashVersionCode={args.version_code}", f"-PmyclashVersionName={args.version_name}"]
         run(*cmd, "-PmyclashSplitApks=true", ":app:assembleRelease", ":app:lintRelease", "testDebugUnitTest")

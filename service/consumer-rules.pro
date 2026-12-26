@@ -1,1 +1,1 @@
--keep class com.myclash.android.service.ipc.** { *; }
+-keep class com.xiaoxi.myclash.service.ipc.** { *; }
